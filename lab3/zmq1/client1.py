@@ -1,4 +1,5 @@
 import zmq
+import time
 
 import constRR
 
@@ -10,6 +11,7 @@ requester = context.socket(zmq.REQ)  # create request socket
 requester.connect(address)  # request connection and go on 
 
 for i in range(3): # 3 times
+    time.sleep(1)
     requester.send(b"Hello vs2lab")  # send message and go on
     print("Sent {}. request".format(i+1))  # print ack
     message = requester.recv()  # block until response
