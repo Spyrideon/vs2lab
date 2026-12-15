@@ -48,11 +48,10 @@ class Process:
         self.clock = 0  # The current logical clock
         self.peer_name = 'unassigned'  # The original peer name
         self.peer_type = 'unassigned'  # A flag indicating behavior pattern
-        self.last_seen = {}  # Dictionary to track last seen timestamps for each process
+        self.last_seen = {}  
         self.last_heartbeat = 0  # Timestamp of last heartbeat received
         self.logger = logging.getLogger("vs2lab.lab5.mutex.process.Process")
-        now = time.time()
-        self.last_seen = {p: now for p in self.other_processes}  
+       
         
 
     def __mapid(self, id='-1'):
