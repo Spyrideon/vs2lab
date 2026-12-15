@@ -4,6 +4,9 @@ import time
 
 from constMutex import ENTER, RELEASE, ALLOW, ACTIVE
 
+HEARTBEAT = 'HEARTBEAT'
+TIMEOUT = 10 
+
 
 class Process:
     """
@@ -45,7 +48,12 @@ class Process:
         self.clock = 0  # The current logical clock
         self.peer_name = 'unassigned'  # The original peer name
         self.peer_type = 'unassigned'  # A flag indicating behavior pattern
+        self.last_seen = {}  # Dictionary to track last seen timestamps for each process
+        self.last_heartbeat = 0  # Timestamp of last heartbeat received
         self.logger = logging.getLogger("vs2lab.lab5.mutex.process.Process")
+        now = time.time()
+        self.last_seen = {p: now for p in self.other_processes}  
+        
 
     def __mapid(self, id='-1'):
         # format channel member address
@@ -96,11 +104,31 @@ class Process:
             processes_with_later_message)
         return first_in_queue and all_have_answered
 
+    def __check_peers(self):
+        if time.time() - self.last_heartbeat > 1:
+            self.last_heartbeat = time.time()
+            self.channel.send_to(self.other_processes, (self.clock, self.process_id, HEARTBEAT))
+
+        for p in [p for p in self.other_processes if time.time() - self.last_seen[p] > TIMEOUT]:
+            self.other_processes.remove(p)
+            self.all_processes.remove(p)
+            self.queue = [m for m in self.queue if m[1] != p]
+            self.__cleanup_queue()
+            self.logger.info("{} erkennt Absturz von {}". format(self.__mapid(), self.__mapid(p)))
+
+
     def __receive(self):
+        self.__check_peers()
+        if not self.other_processes:
+            time.sleep(1)
+            return
         # Pick up any message
         _receive = self.channel.receive_from(self.other_processes, 3)
         if _receive:
             msg = _receive[1]
+            self.last_seen[msg[1]] = time.time()  # Update last seen timestamp for sender
+            if msg[2] == HEARTBEAT:
+                return  # Ignore heartbeat messages
 
             self.clock = max(self.clock, msg[0])  # Adjust clock value...
             self.clock = self.clock + 1  # ...and increment
@@ -118,9 +146,8 @@ class Process:
             elif msg[2] == ALLOW:
                 self.queue.append(msg)  # Append an ALLOW
             elif msg[2] == RELEASE:
-                # assure release requester indeed has access (his ENTER is first in queue)
-                assert self.queue[0][1] == msg[1] and self.queue[0][2] == ENTER, 'State error: inconsistent remote RELEASE'
-                del (self.queue[0])  # Just remove first message
+                self.queue = [m for m in self.queue if not (m[1] == msg[1] and m[2] == ENTER)]
+                
 
             self.__cleanup_queue()  # Finally sort and cleanup the queue
         else:
@@ -143,6 +170,9 @@ class Process:
 
         self.peer_name = peer_name  # assign peer name
         self.peer_type = peer_type  # assign peer behavior
+
+        now = time.time()
+        self.last_seen = {p: now for p in self.other_processes}
 
         self.logger.info("{} joined channel as {}.".format(
             peer_name, self.__mapid()))
